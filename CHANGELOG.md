@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+* Update `README.md` with full documentation for grouped PR labels and Datadog dashboard links.
+
 ## 0.2.0
 
 * Add a Datadog dashboard links row (`DD ◆ ...`) directly above the PR row below the editor.
