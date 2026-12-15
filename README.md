@@ -1,4 +1,4 @@
-# pi-session-prs
+# pi-session-links
 
 A [pi](https://github.com/badlogic/pi-mono) extension that lists the GitHub PRs of the current session in the footer, grouped by state: `● open`, `✔ merged`, `✕ closed`. Numbers are clickable. A url only counts once `gh pr view` confirms the PR exists, so pasted or hypothetical numbers never show up.
 
@@ -7,14 +7,14 @@ PRs are picked up from the session transcript, from tool results, and from `gh p
 ## Install
 
 ```bash
-pi install npm:pi-session-prs
+pi install npm:pi-session-links
 ```
 
 Or add a local checkout to `~/.pi/agent/settings.json`:
 
 ```json
 {
-  "extensions": ["/path/to/pi-session-prs/index.ts"]
+  "extensions": ["/path/to/pi-session-links/index.ts"]
 }
 ```
 
@@ -31,3 +31,7 @@ The [`gh` CLI](https://cli.github.com), authenticated.
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+Forked from [marcoskichel/pi-session-prs](https://github.com/marcoskichel/pi-session-prs) by Marcos Kichel.
