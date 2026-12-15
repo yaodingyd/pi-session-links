@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0
+
+* Initial release of `pi-session-links`, forked from [`marcoskichel/pi-session-prs`](https://github.com/marcoskichel/pi-session-prs) v1.1.2 by Marcos Kichel.
+
+---
+
+### Upstream history (`marcoskichel/pi-session-prs`)
+
 ## [1.1.2](https://github.com/marcoskichel/pi-session-prs/compare/pi-session-prs-v1.1.1...pi-session-prs-v1.1.2) (2026-08-24)
 
 
