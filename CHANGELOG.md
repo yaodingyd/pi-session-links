@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+* Add a Datadog dashboard links row (`DD ◆ ...`) directly above the PR row below the editor.
+
 ## 0.1.0
 
 * Initial release of `pi-session-links`, forked from [`marcoskichel/pi-session-prs`](https://github.com/marcoskichel/pi-session-prs) v1.1.2 by Marcos Kichel.

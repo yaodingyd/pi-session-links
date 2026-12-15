@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+	addDashboards,
 	candidates,
 	checkLabel,
 	checks,
+	type DatadogDashboards,
+	dashboardCandidates,
 	format,
+	formatDashboards,
+	formatLines,
 	type Prs,
 	type State,
 } from "./core.ts";
@@ -143,4 +148,119 @@ test("format names the repo of each PR and groups repos inside a state", () => {
 		],
 	]);
 	assert.equal(format(prs, plain), "PR ● api#9 web#1 web#3 ✔ api#2");
+});
+
+test("dashboardCandidates matches Datadog dashboard URLs and ignores other paths", () => {
+	const text = [
+		"https://app.datadoghq.com/dashboard/uw6-2w9-y3d/mri-monitor-workers?fromUser=false&live=true\\n2:",
+		"<https://app.datadoghq.com/dashboard/2fi-p6k-mvv|The dashboard>",
+		"(https://ddstaging.datadoghq.com/dashboard/7ya-gpu-sfq/api-edge-services?from_ts=1).",
+		"https://app.datadoghq.eu/dashboard/abc-123/eu-dash,",
+		"https://dd.datad0g.com/dashboard/xyz-987-qwe",
+		"https://app.datadoghq.com/dashboard/lists",
+		"https://app.datadoghq.com/dashboard/lists/manual/123",
+		"https://app.datadoghq.com/monitors/12345",
+		"https://app.datadoghq.com/logs?query=foo",
+	].join(" ");
+	assert.deepEqual(dashboardCandidates(text), [
+		{
+			id: "uw6-2w9-y3d",
+			slug: "mri-monitor-workers",
+			url: "https://app.datadoghq.com/dashboard/uw6-2w9-y3d/mri-monitor-workers?fromUser=false&live=true",
+		},
+		{
+			id: "2fi-p6k-mvv",
+			slug: undefined,
+			url: "https://app.datadoghq.com/dashboard/2fi-p6k-mvv",
+		},
+		{
+			id: "7ya-gpu-sfq",
+			slug: "api-edge-services",
+			url: "https://ddstaging.datadoghq.com/dashboard/7ya-gpu-sfq/api-edge-services?from_ts=1",
+		},
+		{
+			id: "abc-123",
+			slug: "eu-dash",
+			url: "https://app.datadoghq.eu/dashboard/abc-123/eu-dash",
+		},
+		{
+			id: "xyz-987-qwe",
+			slug: undefined,
+			url: "https://dd.datad0g.com/dashboard/xyz-987-qwe",
+		},
+	]);
+});
+
+test("addDashboards dedupes by host and id while preserving slug", () => {
+	const dashboards: DatadogDashboards = new Map();
+	assert.equal(
+		addDashboards(
+			dashboards,
+			"https://app.datadoghq.com/dashboard/uw6-2w9-y3d?from_ts=1",
+		),
+		true,
+	);
+	assert.equal(
+		addDashboards(
+			dashboards,
+			"https://app.datadoghq.com/dashboard/uw6-2w9-y3d/mri-monitor-workers?from_ts=2",
+		),
+		true,
+	);
+	assert.equal(
+		addDashboards(
+			dashboards,
+			"https://app.datadoghq.com/dashboard/uw6-2w9-y3d/mri-monitor-workers?from_ts=2",
+		),
+		false,
+	);
+	assert.equal(
+		addDashboards(
+			dashboards,
+			"https://app.datadoghq.com/dashboard/uw6-2w9-y3d?from_ts=3",
+		),
+		true,
+	);
+	assert.equal(dashboards.size, 1);
+	assert.deepEqual(dashboards.get("app.datadoghq.com/uw6-2w9-y3d"), {
+		id: "uw6-2w9-y3d",
+		slug: "mri-monitor-workers",
+		url: "https://app.datadoghq.com/dashboard/uw6-2w9-y3d?from_ts=3",
+	});
+});
+
+test("formatDashboards formats labels, accent color, and overflow", () => {
+	assert.equal(formatDashboards(new Map(), plain), undefined);
+	const dashboards: DatadogDashboards = new Map();
+	for (let i = 1; i <= 6; i++) {
+		addDashboards(
+			dashboards,
+			i === 2
+				? `https://app.datadoghq.com/dashboard/aa${i}-bb${i}-cc${i}`
+				: `https://app.datadoghq.com/dashboard/aa${i}-bb${i}-cc${i}/dash-${i}`,
+		);
+	}
+	assert.equal(
+		formatDashboards(dashboards, plain, (color, t) => `<${color}>${t}</>`),
+		"DD <accent>◆ dash-1 aa2-bb2-cc2 dash-3 dash-4 dash-5</> +1",
+	);
+});
+
+test("formatLines places Datadog row above PR row and omits empty rows", () => {
+	const dashboards: DatadogDashboards = new Map();
+	addDashboards(
+		dashboards,
+		"https://app.datadoghq.com/dashboard/uw6-2w9-y3d/mri-monitor-workers",
+	);
+	const prs = make([[604, "OPEN"]]);
+
+	assert.deepEqual(formatLines(new Map(), new Map(), plain), []);
+	assert.deepEqual(formatLines(dashboards, new Map(), plain), [
+		"DD ◆ mri-monitor-workers",
+	]);
+	assert.deepEqual(formatLines(new Map(), prs, plain), ["PR ● qa-agents#604"]);
+	assert.deepEqual(formatLines(dashboards, prs, plain), [
+		"DD ◆ mri-monitor-workers",
+		"PR ● qa-agents#604",
+	]);
 });

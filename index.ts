@@ -1,9 +1,9 @@
 /**
- * Footer status listing the GitHub PRs belonging to this session, grouped by state
- * (● open, ✔ merged, ✕ closed), plus `/prs` to open one in the browser.
+ * Footer widget listing session links: Datadog dashboard links above GitHub PRs
+ * grouped by state (● open, ✔ merged, ✕ closed), plus `/prs` and `/pr-checks`.
  *
- * A url only counts once `gh pr view` confirms it exists, so pasted or hypothetical
- * numbers never reach the footer.
+ * A PR url only counts once `gh pr view` confirms it exists, so pasted or
+ * hypothetical numbers never reach the widget.
  */
 
 import { readFileSync } from "node:fs";
@@ -11,13 +11,15 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { hyperlink } from "@earendil-works/pi-tui";
+import { hyperlink, truncateToWidth } from "@earendil-works/pi-tui";
 
 import {
+	addDashboards,
 	candidates,
 	checkLabel,
 	checks,
-	format,
+	type DatadogDashboards,
+	formatLines,
 	label,
 	type Pr,
 	type Prs,
@@ -41,14 +43,34 @@ function readSession(file: string | undefined): string {
 
 export default function (pi: ExtensionAPI) {
 	const prs: Prs = new Map();
+	const dashboards: DatadogDashboards = new Map();
 	const rejected = new Set<string>();
 	let statesCheckedAt = 0;
 
 	const render = (ctx: ExtensionContext) => {
-		const text = format(prs, hyperlink, (color, t) =>
+		if (!ctx.hasUI) return;
+		const lines = formatLines(dashboards, prs, hyperlink, (color, t) =>
 			ctx.ui.theme.fg(color, t),
 		);
-		ctx.ui.setStatus("pr", text);
+		if (lines.length === 0) {
+			ctx.ui.setWidget("session-links", undefined);
+			return;
+		}
+		if (ctx.mode === "tui") {
+			ctx.ui.setWidget(
+				"session-links",
+				(_tui, theme) => ({
+					render: (width: number) =>
+						lines.map((line) =>
+							truncateToWidth(line, width, theme.fg("dim", "...")),
+						),
+					invalidate() {},
+				}),
+				{ placement: "belowEditor" },
+			);
+			return;
+		}
+		ctx.ui.setWidget("session-links", lines, { placement: "belowEditor" });
 	};
 
 	/** Never throws: a flaky gh call must not take the pi process (and its tmux pane) down. */
@@ -130,11 +152,17 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_e, ctx) => {
 		prs.clear();
+		dashboards.clear();
 		rejected.clear();
 		statesCheckedAt = Date.now();
-		const seen = candidates(readSession(ctx.sessionManager.getSessionFile()));
-		await add(ctx, [...seen, ...(await branchUrls(ctx))]);
+		const transcript = readSession(ctx.sessionManager.getSessionFile());
+		addDashboards(dashboards, transcript);
+		await add(ctx, [...candidates(transcript), ...(await branchUrls(ctx))]);
 		render(ctx);
+	});
+
+	pi.on("input", (event, ctx) => {
+		if (addDashboards(dashboards, event.text)) render(ctx);
 	});
 
 	pi.on("tool_execution_end", async (event, ctx) => {
@@ -142,7 +170,18 @@ export default function (pi: ExtensionAPI) {
 			typeof event.result === "string"
 				? event.result
 				: JSON.stringify(event.result);
-		if (text && (await add(ctx, candidates(text)))) render(ctx);
+		if (!text) return;
+		const ddChanged = addDashboards(dashboards, text);
+		const prChanged = await add(ctx, candidates(text));
+		if (ddChanged || prChanged) render(ctx);
+	});
+
+	pi.on("message_end", async (event, ctx) => {
+		const text = JSON.stringify(event.message);
+		if (!text) return;
+		const ddChanged = addDashboards(dashboards, text);
+		const prChanged = await add(ctx, candidates(text));
+		if (ddChanged || prChanged) render(ctx);
 	});
 
 	pi.on("agent_settled", async (_e, ctx) => {

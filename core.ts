@@ -1,6 +1,17 @@
 /** Pure helpers, kept free of pi imports so test.ts can run under tsx. */
 export const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
+export const DD_DASHBOARD_URL =
+	/https:\/\/(?:[a-z0-9-]+\.)?(?:datadoghq\.(?:com|eu)|ddog-gov\.com|datad0g\.com)\/dashboard\/([a-z0-9]+-[a-z0-9]+(?:-[a-z0-9]+)*)(?:\/([a-z0-9._~-]+))?(?:\?[^\s"'`<>|\\)\]}]+)?/gi;
 const MAX_SHOWN = 5;
+
+export interface DatadogDashboard {
+	id: string;
+	slug?: string;
+	url: string;
+}
+
+/** `${host}/${id}` -> dashboard */
+export type DatadogDashboards = Map<string, DatadogDashboard>;
 
 export type State = "OPEN" | "MERGED" | "CLOSED";
 
@@ -91,6 +102,68 @@ export function candidates(text: string): string[] {
 	return [...new Set(text.match(PR_URL) ?? [])];
 }
 
+function trimTrailingPunctuation(value: string): string {
+	return value.replace(/[.,;:!?]+$/, "");
+}
+
+export function dashboardCandidates(text: string): DatadogDashboard[] {
+	const found: DatadogDashboard[] = [];
+	const seen = new Set<string>();
+	for (const match of text.matchAll(DD_DASHBOARD_URL)) {
+		const url = trimTrailingPunctuation(match[0]);
+		const id = match[1];
+		const rawSlug = match[2];
+		const slug = rawSlug ? trimTrailingPunctuation(rawSlug) : undefined;
+		if (!id || seen.has(url)) continue;
+		seen.add(url);
+		found.push({ id, slug: slug || undefined, url });
+	}
+	return found;
+}
+
+export function dashboardKey(dashboard: DatadogDashboard): string {
+	return `${new URL(dashboard.url).host.toLowerCase()}/${dashboard.id.toLowerCase()}`;
+}
+
+export function dashboardLabel(dashboard: DatadogDashboard): string {
+	return dashboard.slug || dashboard.id;
+}
+
+export function addDashboards(
+	dashboards: DatadogDashboards,
+	text: string,
+): boolean {
+	let changed = false;
+	for (const candidate of dashboardCandidates(text)) {
+		const key = dashboardKey(candidate);
+		const existing = dashboards.get(key);
+		if (!existing) {
+			dashboards.set(key, candidate);
+			changed = true;
+			continue;
+		}
+		const slug = candidate.slug ?? existing.slug;
+		if (candidate.url !== existing.url || slug !== existing.slug) {
+			dashboards.set(key, { id: existing.id, slug, url: candidate.url });
+			changed = true;
+		}
+	}
+	return changed;
+}
+
+export function formatDashboards(
+	dashboards: DatadogDashboards,
+	link: (text: string, url: string) => string,
+	paint: (color: Color, text: string) => string = (_c, t) => t,
+): string | undefined {
+	if (dashboards.size === 0) return undefined;
+	const all = [...dashboards.values()];
+	const shown = all.slice(0, MAX_SHOWN);
+	const rest = all.length - shown.length;
+	const links = shown.map((d) => link(dashboardLabel(d), d.url)).join(" ");
+	return `DD ${paint("accent", `◆ ${links}`)}${rest > 0 ? ` +${rest}` : ""}`;
+}
+
 export function repo(url: string): string {
 	return url.split("/")[4] ?? "";
 }
@@ -129,4 +202,16 @@ export function format(
 	}).filter(Boolean);
 
 	return `PR ${groups.join(" ")}${rest > 0 ? ` +${rest}` : ""}`;
+}
+
+export function formatLines(
+	dashboards: DatadogDashboards,
+	prs: Prs,
+	link: (text: string, url: string) => string,
+	paint: (color: Color, text: string) => string = (_c, t) => t,
+): string[] {
+	return [
+		formatDashboards(dashboards, link, paint),
+		format(prs, link, paint),
+	].filter((line): line is string => line !== undefined);
 }
