@@ -161,8 +161,11 @@ test("dashboardCandidates matches Datadog dashboard URLs and ignores other paths
 		"https://app.datadoghq.com/dashboard/uw6-2w9-y3d/mri-monitor-workers?fromUser=false&live=true\\n2:",
 		"<https://app.datadoghq.com/dashboard/2fi-p6k-mvv|The dashboard>",
 		"(https://ddstaging.datadoghq.com/dashboard/7ya-gpu-sfq/api-edge-services?from_ts=1).",
-		"https://app.datadoghq.eu/dashboard/abc-123/eu-dash,",
+		"https://app.datadoghq.eu/dashboard/abc-123-def/eu-dash,",
 		"https://dd.datad0g.com/dashboard/xyz-987-qwe",
+		"https://app.datadoghq.com/dashboard/abc-123/my-dash?tile_focus=12345",
+		"https://app.datadoghq.com/dashboard/abc-def-ghij/too-long",
+		"https://app.datadoghq.com/dashboard/abc-def-ghi-jkl/four-parts",
 		"https://app.datadoghq.com/dashboard/lists",
 		"https://app.datadoghq.com/dashboard/lists/manual/123",
 		"https://app.datadoghq.com/monitors/12345",
@@ -185,9 +188,9 @@ test("dashboardCandidates matches Datadog dashboard URLs and ignores other paths
 			url: "https://ddstaging.datadoghq.com/dashboard/7ya-gpu-sfq/api-edge-services?from_ts=1",
 		},
 		{
-			id: "abc-123",
+			id: "abc-123-def",
 			slug: "eu-dash",
-			url: "https://app.datadoghq.eu/dashboard/abc-123/eu-dash",
+			url: "https://app.datadoghq.eu/dashboard/abc-123-def/eu-dash",
 		},
 		{
 			id: "xyz-987-qwe",
@@ -239,16 +242,17 @@ test("formatDashboards formats labels, accent color, and overflow", () => {
 	assert.equal(formatDashboards(new Map(), plain), undefined);
 	const dashboards: DatadogDashboards = new Map();
 	for (let i = 1; i <= 16; i++) {
+		const n = String(i).padStart(2, "0");
 		addDashboards(
 			dashboards,
 			i === 2
-				? `https://app.datadoghq.com/dashboard/aa${i}-bb${i}-cc${i}`
-				: `https://app.datadoghq.com/dashboard/aa${i}-bb${i}-cc${i}/dash-${i}`,
+				? `https://app.datadoghq.com/dashboard/a${n}-b${n}-c${n}`
+				: `https://app.datadoghq.com/dashboard/a${n}-b${n}-c${n}/dash-${i}`,
 		);
 	}
 	const expected = Array.from({ length: 15 }, (_, idx) => {
 		const i = idx + 1;
-		return i === 2 ? "aa2-bb2-cc2" : `dash-${i}`;
+		return i === 2 ? "a02-b02-c02" : `dash-${i}`;
 	}).join(" ");
 	assert.equal(
 		formatDashboards(dashboards, plain, (color, t) => `<${color}>${t}</>`),
