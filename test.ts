@@ -107,10 +107,10 @@ test("format drops the least interesting states on overflow and counts the rest"
 		[598, "MERGED"],
 		[612, "OPEN"],
 		[604, "OPEN"],
-		...Array.from(
-			{ length: 12 },
-			(_, i): [number, State] => [700 + i, "CLOSED"],
-		),
+		...Array.from({ length: 12 }, (_, i): [number, State] => [
+			700 + i,
+			"CLOSED",
+		]),
 	]);
 	const closedShown = Array.from(
 		{ length: 11 },
