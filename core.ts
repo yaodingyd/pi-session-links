@@ -1,7 +1,7 @@
 /** Pure helpers, kept free of pi imports so test.ts can run under tsx. */
 export const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
 export const DD_DASHBOARD_URL =
-	/https:\/\/(?:[a-z0-9-]+\.)?(?:datadoghq\.(?:com|eu)|ddog-gov\.com|datad0g\.com)\/dashboard\/([a-z0-9]+-[a-z0-9]+(?:-[a-z0-9]+)*)(?:\/([a-z0-9._~-]+))?(?:\?[^\s"'`<>|\\)\]}]+)?/gi;
+	/https:\/\/(?:[a-z0-9-]+\.)?(?:datadoghq\.(?:com|eu)|ddog-gov\.com|datad0g\.com)\/dashboard\/([a-z0-9]{3}-[a-z0-9]{3}-[a-z0-9]{3})(?![a-z0-9-])(?:\/([a-z0-9._~-]+))?(?:\?[^\s"'`<>|\\)\]}]+)?/gi;
 const MAX_SHOWN = 15;
 
 export interface DatadogDashboard {
