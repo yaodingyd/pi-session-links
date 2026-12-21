@@ -107,12 +107,18 @@ test("format drops the least interesting states on overflow and counts the rest"
 		[598, "MERGED"],
 		[612, "OPEN"],
 		[604, "OPEN"],
-		[700, "CLOSED"],
-		[701, "CLOSED"],
+		...Array.from(
+			{ length: 12 },
+			(_, i): [number, State] => [700 + i, "CLOSED"],
+		),
 	]);
+	const closedShown = Array.from(
+		{ length: 11 },
+		(_, i) => `qa-agents#${700 + i}`,
+	).join(" ");
 	assert.equal(
 		format(prs, plain),
-		"PR ● qa-agents#604 qa-agents#612 ✔ qa-agents#598 ✕ qa-agents#590 qa-agents#700 +1",
+		`PR ● qa-agents#604 qa-agents#612 ✔ qa-agents#598 ✕ qa-agents#590 ${closedShown} +1`,
 	);
 });
 
@@ -232,7 +238,7 @@ test("addDashboards dedupes by host and id while preserving slug", () => {
 test("formatDashboards formats labels, accent color, and overflow", () => {
 	assert.equal(formatDashboards(new Map(), plain), undefined);
 	const dashboards: DatadogDashboards = new Map();
-	for (let i = 1; i <= 6; i++) {
+	for (let i = 1; i <= 16; i++) {
 		addDashboards(
 			dashboards,
 			i === 2
@@ -240,9 +246,13 @@ test("formatDashboards formats labels, accent color, and overflow", () => {
 				: `https://app.datadoghq.com/dashboard/aa${i}-bb${i}-cc${i}/dash-${i}`,
 		);
 	}
+	const expected = Array.from({ length: 15 }, (_, idx) => {
+		const i = idx + 1;
+		return i === 2 ? "aa2-bb2-cc2" : `dash-${i}`;
+	}).join(" ");
 	assert.equal(
 		formatDashboards(dashboards, plain, (color, t) => `<${color}>${t}</>`),
-		"DD <accent>◆ dash-1 aa2-bb2-cc2 dash-3 dash-4 dash-5</> +1",
+		`DD <accent>◆ ${expected}</> +1`,
 	);
 });
 
