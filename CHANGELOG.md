@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+* Increase displayed items per row from 5 to 15 (PR #6).
+* Require standard 3x3 Datadog dashboard ID format so placeholder URLs like `abc-123/my-dash` are ignored (PR #7).
+
 ## 0.2.1
 
 * Update `README.md` with full documentation for grouped PR labels and Datadog dashboard links.
