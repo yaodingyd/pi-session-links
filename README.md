@@ -21,7 +21,7 @@ PR ● api#604 web#612 ✔ api#598 ✕ web#590
   - PR states refresh automatically while the session runs.
 - **Automatic discovery:**
   - Picks up links from the session transcript on startup, user input, assistant messages, tool results, and `gh pr list` for the current branch.
-  - Each row shows up to 15 entries plus a `+n` overflow count and hides automatically when empty.
+  - Each row keeps a queue of the latest 10 links and hides automatically when empty.
 - **Interactive commands:**
   - `/prs` — pick a PR from this session (showing state icon, `repo#number`, and title) and open it in the browser.
   - `/pr-checks` — list the latest workflow runs of a PR (failures first, with workflow name, duration, and failure reason) and open one in the browser. Skips the PR picker when the session has only one PR.

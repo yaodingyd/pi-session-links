@@ -15,12 +15,14 @@ import { hyperlink, truncateToWidth } from "@earendil-works/pi-tui";
 
 import {
 	addDashboards,
+	addPr,
 	candidates,
 	checkLabel,
 	checks,
 	type DatadogDashboards,
 	formatLines,
 	label,
+	MAX_LINKS,
 	type Pr,
 	type Prs,
 	STYLE,
@@ -97,16 +99,36 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	const add = async (ctx: ExtensionContext, urls: string[]) => {
-		let changed = false;
-		for (const url of urls) {
-			if (prs.has(url) || rejected.has(url)) continue;
+		const unique: string[] = [];
+		const seen = new Set<string>();
+		for (let i = urls.length - 1; i >= 0; i--) {
+			const url = urls[i];
+			if (!url || seen.has(url)) continue;
+			seen.add(url);
+			unique.push(url);
+		}
+
+		const batch: [string, Pr][] = [];
+		for (const url of unique) {
+			if (batch.length >= MAX_LINKS) break;
+			const existing = prs.get(url);
+			if (existing) {
+				batch.push([url, existing]);
+				continue;
+			}
+			if (rejected.has(url)) continue;
 			const pr = await lookup(ctx, url);
 			if (!pr) {
 				rejected.add(url);
 				continue;
 			}
-			prs.set(url, pr);
-			changed = true;
+			batch.push([url, pr]);
+		}
+
+		let changed = false;
+		for (let i = batch.length - 1; i >= 0; i--) {
+			const [url, pr] = batch[i];
+			if (addPr(prs, url, pr)) changed = true;
 		}
 		return changed;
 	};

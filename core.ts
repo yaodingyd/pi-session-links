@@ -2,7 +2,21 @@
 export const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
 export const DD_DASHBOARD_URL =
 	/https:\/\/(?:[a-z0-9-]+\.)?(?:datadoghq\.(?:com|eu)|ddog-gov\.com|datad0g\.com)\/dashboard\/([a-z0-9]{3}-[a-z0-9]{3}-[a-z0-9]{3})(?![a-z0-9-])(?:\/([a-z0-9._~-]+))?(?:\?[^\s"'`<>|\\)\]}]+)?/gi;
-const MAX_SHOWN = 15;
+export const MAX_LINKS = 10;
+
+function lastKey<K>(map: Map<K, unknown>): K | undefined {
+	let last: K | undefined;
+	for (const key of map.keys()) last = key;
+	return last;
+}
+
+function trimQueue<K, V>(map: Map<K, V>, max: number): void {
+	while (map.size > max) {
+		const oldest = map.keys().next().value;
+		if (oldest === undefined) break;
+		map.delete(oldest);
+	}
+}
 
 export interface DatadogDashboard {
 	id: string;
@@ -99,7 +113,12 @@ export function checkLabel(c: Check, now: number = Date.now()): string {
 }
 
 export function candidates(text: string): string[] {
-	return [...new Set(text.match(PR_URL) ?? [])];
+	const seen = new Set<string>();
+	for (const url of text.match(PR_URL) ?? []) {
+		seen.delete(url);
+		seen.add(url);
+	}
+	return [...seen];
 }
 
 function trimTrailingPunctuation(value: string): string {
@@ -107,18 +126,17 @@ function trimTrailingPunctuation(value: string): string {
 }
 
 export function dashboardCandidates(text: string): DatadogDashboard[] {
-	const found: DatadogDashboard[] = [];
-	const seen = new Set<string>();
+	const found = new Map<string, DatadogDashboard>();
 	for (const match of text.matchAll(DD_DASHBOARD_URL)) {
 		const url = trimTrailingPunctuation(match[0]);
 		const id = match[1];
 		const rawSlug = match[2];
 		const slug = rawSlug ? trimTrailingPunctuation(rawSlug) : undefined;
-		if (!id || seen.has(url)) continue;
-		seen.add(url);
-		found.push({ id, slug: slug || undefined, url });
+		if (!id) continue;
+		found.delete(url);
+		found.set(url, { id, slug: slug || undefined, url });
 	}
-	return found;
+	return [...found.values()];
 }
 
 export function dashboardKey(dashboard: DatadogDashboard): string {
@@ -132,23 +150,47 @@ export function dashboardLabel(dashboard: DatadogDashboard): string {
 export function addDashboards(
 	dashboards: DatadogDashboards,
 	text: string,
+	max: number = MAX_LINKS,
 ): boolean {
 	let changed = false;
 	for (const candidate of dashboardCandidates(text)) {
 		const key = dashboardKey(candidate);
 		const existing = dashboards.get(key);
-		if (!existing) {
-			dashboards.set(key, candidate);
-			changed = true;
-			continue;
-		}
-		const slug = candidate.slug ?? existing.slug;
-		if (candidate.url !== existing.url || slug !== existing.slug) {
-			dashboards.set(key, { id: existing.id, slug, url: candidate.url });
-			changed = true;
-		}
+		const slug = candidate.slug ?? existing?.slug;
+		const same =
+			existing &&
+			lastKey(dashboards) === key &&
+			candidate.url === existing.url &&
+			slug === existing.slug;
+		if (same) continue;
+		dashboards.delete(key);
+		dashboards.set(key, {
+			id: existing?.id ?? candidate.id,
+			slug,
+			url: candidate.url,
+		});
+		trimQueue(dashboards, max);
+		changed = true;
 	}
 	return changed;
+}
+
+export function addPr(
+	prs: Prs,
+	url: string,
+	pr: Pr,
+	max: number = MAX_LINKS,
+): boolean {
+	const existing = prs.get(url);
+	prs.delete(url);
+	prs.set(url, pr);
+	trimQueue(prs, max);
+	if (!existing) return true;
+	return (
+		existing.state !== pr.state ||
+		existing.title !== pr.title ||
+		existing.number !== pr.number
+	);
 }
 
 export function formatDashboards(
@@ -157,11 +199,9 @@ export function formatDashboards(
 	paint: (color: Color, text: string) => string = (_c, t) => t,
 ): string | undefined {
 	if (dashboards.size === 0) return undefined;
-	const all = [...dashboards.values()];
-	const shown = all.slice(0, MAX_SHOWN);
-	const rest = all.length - shown.length;
+	const shown = [...dashboards.values()].slice(-MAX_LINKS);
 	const links = shown.map((d) => link(dashboardLabel(d), d.url)).join(" ");
-	return `DD ${paint("accent", `◆ ${links}`)}${rest > 0 ? ` +${rest}` : ""}`;
+	return `DD ${paint("accent", `◆ ${links}`)}`;
 }
 
 export function repo(url: string): string {
@@ -188,9 +228,7 @@ export function format(
 	paint: (color: Color, text: string) => string = (_c, t) => t,
 ): string | undefined {
 	if (prs.size === 0) return undefined;
-	const all = sorted(prs);
-	const shown = all.slice(0, MAX_SHOWN);
-	const rest = all.length - shown.length;
+	const shown = sorted(new Map([...prs].slice(-MAX_LINKS)));
 
 	const groups = STATES.map((state) => {
 		const members = shown.filter(([, pr]) => pr.state === state);
@@ -201,7 +239,7 @@ export function format(
 		return paint(STYLE[state].color, `${STYLE[state].icon} ${links}`);
 	}).filter(Boolean);
 
-	return `PR ${groups.join(" ")}${rest > 0 ? ` +${rest}` : ""}`;
+	return `PR ${groups.join(" ")}`;
 }
 
 export function formatLines(
