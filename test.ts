@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
 	addDashboards,
+	addPr,
 	candidates,
 	checkLabel,
 	checks,
@@ -11,6 +12,7 @@ import {
 	format,
 	formatDashboards,
 	formatLines,
+	MAX_LINKS,
 	type Prs,
 	type State,
 } from "./core.ts";
@@ -74,10 +76,11 @@ test("checkLabel times a running check against now", () => {
 	);
 });
 
-test("candidates dedupes pull urls and ignores other paths", () => {
-	assert.deepEqual(candidates(`opened ${url(604)} and ${url(604)} again`), [
-		url(604),
-	]);
+test("candidates dedupes pull urls keeping latest order and ignores other paths", () => {
+	assert.deepEqual(
+		candidates(`opened ${url(604)}, ${url(605)}, and ${url(604)} again`),
+		[url(605), url(604)],
+	);
 	assert.deepEqual(
 		candidates("https://github.com/o/r/issues/5 nothing here"),
 		[],
@@ -101,25 +104,54 @@ test("format groups by state, open first, ascending inside a group", () => {
 	);
 });
 
-test("format drops the least interesting states on overflow and counts the rest", () => {
+test("addPr keeps a queue of only the latest 10 PRs and bumps recency on repeat", () => {
+	const prs: Prs = new Map();
+	for (let i = 1; i <= 12; i++) {
+		assert.equal(
+			addPr(prs, url(700 + i), {
+				number: 700 + i,
+				title: `pr ${i}`,
+				state: "OPEN",
+			}),
+			true,
+		);
+	}
+	assert.equal(prs.size, MAX_LINKS);
+	assert.deepEqual(
+		[...prs.values()].map((p) => p.number),
+		[703, 704, 705, 706, 707, 708, 709, 710, 711, 712],
+	);
+
+	// Re-seeing an older PR refreshes its position without forcing a re-render.
+	assert.equal(
+		addPr(prs, url(703), { number: 703, title: "pr 3", state: "OPEN" }),
+		false,
+	);
+	assert.equal(
+		addPr(prs, url(713), { number: 713, title: "pr 13", state: "MERGED" }),
+		true,
+	);
+	assert.deepEqual(
+		[...prs.values()].map((p) => p.number),
+		[705, 706, 707, 708, 709, 710, 711, 712, 703, 713],
+	);
+	assert.equal(
+		format(prs, plain),
+		"PR ● qa-agents#703 qa-agents#705 qa-agents#706 qa-agents#707 qa-agents#708 qa-agents#709 qa-agents#710 qa-agents#711 qa-agents#712 ✔ qa-agents#713",
+	);
+});
+
+test("format keeps only the latest 10 entries when given more than 10 PRs", () => {
 	const prs = make([
 		[590, "CLOSED"],
 		[598, "MERGED"],
-		[612, "OPEN"],
-		[604, "OPEN"],
-		...Array.from({ length: 12 }, (_, i): [number, State] => [
-			700 + i,
-			"CLOSED",
-		]),
+		...Array.from({ length: 10 }, (_, i): [number, State] => [700 + i, "OPEN"]),
 	]);
-	const closedShown = Array.from(
-		{ length: 11 },
+	const latest = Array.from(
+		{ length: 10 },
 		(_, i) => `qa-agents#${700 + i}`,
 	).join(" ");
-	assert.equal(
-		format(prs, plain),
-		`PR ● qa-agents#604 qa-agents#612 ✔ qa-agents#598 ✕ qa-agents#590 ${closedShown} +1`,
-	);
+	assert.equal(format(prs, plain), `PR ● ${latest}`);
 });
 
 test("paint wraps each state group, never the whole line", () => {
@@ -238,25 +270,47 @@ test("addDashboards dedupes by host and id while preserving slug", () => {
 	});
 });
 
-test("formatDashboards formats labels, accent color, and overflow", () => {
+test("addDashboards and formatDashboards keep only the latest 10 dashboards in queue order", () => {
 	assert.equal(formatDashboards(new Map(), plain), undefined);
 	const dashboards: DatadogDashboards = new Map();
-	for (let i = 1; i <= 16; i++) {
+	for (let i = 1; i <= 12; i++) {
 		const n = String(i).padStart(2, "0");
 		addDashboards(
 			dashboards,
-			i === 2
+			i === 4
 				? `https://app.datadoghq.com/dashboard/a${n}-b${n}-c${n}`
 				: `https://app.datadoghq.com/dashboard/a${n}-b${n}-c${n}/dash-${i}`,
 		);
 	}
-	const expected = Array.from({ length: 15 }, (_, idx) => {
-		const i = idx + 1;
-		return i === 2 ? "a02-b02-c02" : `dash-${i}`;
+	assert.equal(dashboards.size, MAX_LINKS);
+	const expected = Array.from({ length: 10 }, (_, idx) => {
+		const i = idx + 3;
+		return i === 4 ? "a04-b04-c04" : `dash-${i}`;
 	}).join(" ");
 	assert.equal(
 		formatDashboards(dashboards, plain, (color, t) => `<${color}>${t}</>`),
-		`DD <accent>◆ ${expected}</> +1`,
+		`DD <accent>◆ ${expected}</>`,
+	);
+
+	// Re-mentioning dash-3 moves it to the back so dash-4 is evicted next.
+	assert.equal(
+		addDashboards(
+			dashboards,
+			"https://app.datadoghq.com/dashboard/a03-b03-c03/dash-3",
+		),
+		true,
+	);
+	assert.equal(
+		addDashboards(
+			dashboards,
+			"https://app.datadoghq.com/dashboard/a13-b13-c13/dash-13",
+		),
+		true,
+	);
+	assert.equal(dashboards.size, MAX_LINKS);
+	assert.equal(
+		formatDashboards(dashboards, plain),
+		"DD ◆ dash-5 dash-6 dash-7 dash-8 dash-9 dash-10 dash-11 dash-12 dash-3 dash-13",
 	);
 });
 
