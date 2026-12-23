@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+* Cap tracked Datadog dashboard and GitHub PR links to a recency queue of the latest 10 items per row (PR #9).
+
 ## 0.3.0
 
 * Increase displayed items per row from 5 to 15 (PR #6).
